@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\PushTokenController;
 Route::get('/justproduct', [HomepageController::class, 'index']);
 Route::get('/search', [HomepageController::class, 'search']);
 
+Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/category/{slug}', [CategoryController::class, 'show']);
 
 // Google Merchant Center product feed (token-protected)

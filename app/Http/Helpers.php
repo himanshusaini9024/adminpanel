@@ -319,6 +319,115 @@ if (!function_exists('media_url')) {
     }
 }
 
+if (!function_exists('format_bygones_description_html')) {
+    /**
+     * Bygones / Kantha description format:
+     *
+     * <p class="font-futura">
+     *   <span>-{shared craft intro}</span><br>
+     *   <span style="font-family: Futura;">-{product story}<br>-feature<br>-…</span>
+     * </p>
+     */
+    function format_bygones_description_html(?string $content): ?string
+    {
+        if ($content === null) {
+            return null;
+        }
+
+        $content = trim($content);
+        if ($content === '') {
+            return '';
+        }
+
+        $introNeedle = 'Kantha is a traditional craft where layers of old and repurposed fabrics are stitched together using a simple running stitch. Thousands of tiny hand stitches create its signature texture, giving the fabric warmth, depth and character. The existing repairs, darning and patchwork reflect the history of these textiles, making each fabric unique.';
+
+        $html = html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = preg_replace('/<\/p>\s*<p[^>]*>/i', "\n", $html);
+        $html = preg_replace('/<\/div>\s*<div[^>]*>/i', "\n", $html);
+        $html = preg_replace('/<br\s*\/?>/i', "\n", $html);
+        $html = preg_replace('/<\/(p|div|li|h[1-6]|tr|span)>/i', "\n", $html);
+        $html = strip_tags($html);
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = str_replace("\xC2\xA0", ' ', $html);
+
+        $rawLines = [];
+        foreach (preg_split("/\r\n|\r|\n/", $html) as $line) {
+            $line = trim(preg_replace('/[ \t]+/', ' ', $line));
+            if ($line !== '') {
+                $rawLines[] = $line;
+            }
+        }
+
+        if (empty($rawLines)) {
+            return '';
+        }
+
+        // Flatten then re-split so mashed single-paragraph descriptions still work.
+        $flat = trim(implode(' ', $rawLines));
+        $flat = preg_replace('/\s+/', ' ', $flat);
+
+        $intro = $introNeedle;
+        $rest = $flat;
+
+        if (preg_match('/^-?\s*' . preg_quote($introNeedle, '/') . '\s*/iu', $flat, $m)) {
+            $rest = trim(substr($flat, strlen($m[0])));
+        }
+
+        $rest = preg_replace('/^[-–—•]\s*/u', '', $rest);
+        $rest = trim($rest);
+
+        $features = [];
+        if (preg_match('/\bDetails\s*:\s*(.+)$/iu', $rest, $dm)) {
+            $rest = trim(substr($rest, 0, -strlen($dm[0])));
+            foreach (preg_split('/\s*;\s*/', $dm[1]) as $feat) {
+                $feat = trim(ltrim(trim($feat), "-–—• \t"));
+                if ($feat !== '') {
+                    $features[] = $feat;
+                }
+            }
+        } else {
+            // Already bullet-style feature lines after the story
+            $chunks = preg_split('/\s+(?=[-–—•]\s*[a-z0-9])/u', $rest);
+            if (count($chunks) > 1) {
+                $rest = trim(array_shift($chunks));
+                foreach ($chunks as $chunk) {
+                    $feat = trim(ltrim(trim($chunk), "-–—• \t"));
+                    if ($feat !== '') {
+                        $features[] = $feat;
+                    }
+                }
+            }
+        }
+
+        $story = trim(ltrim(trim($rest), "-–—• \t"));
+        if ($story !== '' && !preg_match('/[.!?]$/u', $story)) {
+            $story .= '.';
+        }
+
+        $esc = static function (string $text): string {
+            return htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        };
+
+        $futuraLines = [];
+        if ($story !== '') {
+            $futuraLines[] = '- ' . $story;
+        }
+        foreach ($features as $feat) {
+            $futuraLines[] = '-' . $feat;
+        }
+
+        $parts = [];
+        $parts[] = '<span>-' . $esc($intro) . '</span>';
+        if (!empty($futuraLines)) {
+            $parts[] = '<span style="font-family: Futura;">'
+                . implode('<br>', array_map($esc, $futuraLines))
+                . '</span>';
+        }
+
+        return '<p class="font-futura">' . implode('<br>', $parts) . '</p>';
+    }
+}
+
 if (!function_exists('format_product_description_html')) {
     /**
      * Normalize product description to storefront HTML:

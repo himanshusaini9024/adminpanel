@@ -75,7 +75,10 @@ class ProductController extends Controller
         }
 
         if (array_key_exists('description', $validatedData)) {
-            $validatedData['description'] = format_product_description_html($validatedData['description'] ?? '');
+            $validatedData['description'] = $this->formatDescriptionForCategories(
+                $validatedData['description'] ?? '',
+                $categoryIds
+            );
         }
 
         $validatedData['measurements'] = json_encode(
@@ -258,6 +261,31 @@ class ProductController extends Controller
         $product->categories()->sync($categoryIds);
     }
 
+    /**
+     * Bygones products use the Kantha 2-span description layout; others use the default formatter.
+     */
+    private function formatDescriptionForCategories(?string $content, array $categoryIds): ?string
+    {
+        if ($this->isBygonesCategorySelection($categoryIds)) {
+            return format_bygones_description_html($content);
+        }
+
+        return format_product_description_html($content);
+    }
+
+    private function isBygonesCategorySelection(array $categoryIds): bool
+    {
+        if (!$categoryIds) {
+            return false;
+        }
+
+        return Category::whereIn('id', $categoryIds)
+            ->where(function ($q) {
+                $q->where('slug', 'bygones')->orWhere('title', 'like', '%bygone%');
+            })
+            ->exists();
+    }
+
     private function validateFullProductForm(Request $request): void
     {
         $request->validate([
@@ -391,7 +419,10 @@ class ProductController extends Controller
             'status'       => $request->input('status'),
             'is_featured'  => $request->has('is_featured') ? 1 : 0,
             'sort_order'   => $request->filled('sort_order') ? (int) $request->input('sort_order') : null,
-            'description'  => format_product_description_html($request->input('product_description.1.description')),
+            'description'  => $this->formatDescriptionForCategories(
+                $request->input('product_description.1.description'),
+                $this->normalizeCategoryIds($request)
+            ),
             'summary'      => $request->input('summary'),
             'sku'          => $request->input('sku'),
             'meta_title'   => $request->input('product_description.1.meta_title') ?: null,

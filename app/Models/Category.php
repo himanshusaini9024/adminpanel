@@ -6,7 +6,29 @@ use Illuminate\Database\Eloquent\Model;
 
 class Category extends Model
 {
-    protected $fillable=['title','slug','summary','photo','photo_mobile','status','is_parent','parent_id','added_by'];
+    protected $fillable = [
+        'title',
+        'slug',
+        'summary',
+        'meta_title',
+        'meta_description',
+        'h1',
+        'h2',
+        'photo',
+        'photo_mobile',
+        'status',
+        'sell_at_mrp',
+        'show_in_menu',
+        'is_parent',
+        'parent_id',
+        'added_by',
+    ];
+
+    protected $casts = [
+        'is_parent' => 'boolean',
+        'sell_at_mrp' => 'boolean',
+        'show_in_menu' => 'boolean',
+    ];
 
     public function parent_info(){
         return $this->hasOne('App\Models\Category','id','parent_id');

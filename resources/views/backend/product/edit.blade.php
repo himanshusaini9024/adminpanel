@@ -504,9 +504,10 @@
                              <textarea name="product_description[1][description]" id="description"
                                       class="form-control" rows="8">{{ old('description', $product->description ?? '') }}</textarea>
                             <small style="color:var(--muted);display:block;margin-top:6px;">
-                                Saved as <code>&lt;p class="font-futura"&gt;</code> with each block in <code>&lt;span&gt;</code>,
-                                bullets in Futura, model line with <code>data-sheets-root</code>.
-                                Tip: write intro, then lines starting with <code>-</code>, then the model line.
+                                Saved as <code>&lt;p class="font-futura"&gt;</code> with each block in <code>&lt;span&gt;</code>.
+                                <strong>Bygones:</strong> craft intro in first span, product story + feature bullets
+                                (<code>-mother of pearl buttons</code>…) in Futura span.
+                                Other products: intro, then lines starting with <code>-</code>, then the model line.
                             </small>
                 @error('description')
                 <span class="text-danger">{{$message}}</span>

@@ -17,11 +17,59 @@
         </div>
 
         <div class="form-group">
-          <label for="summary" class="col-form-label">Summary</label>
+          <label for="summary" class="col-form-label">Summary / Page description</label>
           <textarea class="form-control" id="summary" name="summary">{{$category->summary}}</textarea>
           @error('summary')
           <span class="text-danger">{{$message}}</span>
           @enderror
+        </div>
+
+        <hr>
+        <h6 class="mb-3">SEO (used on storefront collection page)</h6>
+        <div class="form-group">
+          <label for="meta_title" class="col-form-label">Meta Title</label>
+          <input id="meta_title" type="text" name="meta_title" maxlength="255" value="{{ old('meta_title', $category->meta_title) }}" class="form-control" placeholder="Dhirago Shirts | Buy Online in India">
+          @error('meta_title')
+          <span class="text-danger">{{$message}}</span>
+          @enderror
+        </div>
+        <div class="form-group">
+          <label for="meta_description" class="col-form-label">Meta Description</label>
+          <textarea id="meta_description" name="meta_description" maxlength="500" rows="3" class="form-control" placeholder="Shop Dhirago premium men’s shirts online...">{{ old('meta_description', $category->meta_description) }}</textarea>
+          @error('meta_description')
+          <span class="text-danger">{{$message}}</span>
+          @enderror
+        </div>
+        <div class="form-group">
+          <label for="h1" class="col-form-label">H1</label>
+          <input id="h1" type="text" name="h1" maxlength="255" value="{{ old('h1', $category->h1) }}" class="form-control" placeholder="Dhirago Shirts Collection">
+          @error('h1')
+          <span class="text-danger">{{$message}}</span>
+          @enderror
+        </div>
+        <div class="form-group">
+          <label for="h2" class="col-form-label">H2</label>
+          <input id="h2" type="text" name="h2" maxlength="255" value="{{ old('h2', $category->h2) }}" class="form-control" placeholder="Buy premium shirts online in India">
+          @error('h2')
+          <span class="text-danger">{{$message}}</span>
+          @enderror
+        </div>
+
+        <hr>
+        <h6 class="mb-3">Storefront / Pricing</h6>
+        <div class="form-group">
+          <label for="sell_at_mrp">
+            <input type="hidden" name="sell_at_mrp" value="0">
+            <input type="checkbox" name="sell_at_mrp" id="sell_at_mrp" value="1" {{ old('sell_at_mrp', $category->sell_at_mrp) ? 'checked' : '' }}>
+            Sell at MRP only (no festive / Black Friday discount for this category)
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="show_in_menu">
+            <input type="hidden" name="show_in_menu" value="0">
+            <input type="checkbox" name="show_in_menu" id="show_in_menu" value="1" {{ old('show_in_menu', $category->show_in_menu ?? true) ? 'checked' : '' }}>
+            Show in website header menu
+          </label>
         </div>
 
         <div class="form-group">

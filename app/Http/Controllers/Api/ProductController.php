@@ -57,11 +57,27 @@ public function index()
             ];
         }
 
-        $pricing = \App\Models\Product::normalizePricing(
-            $product->price,
-            $product->discount,
-            $product->special_price
-        );
+        $linkedCategories = $product->relationLoaded('categories')
+            ? $product->categories
+            : $product->categories()->get(['categories.id', 'categories.title', 'categories.slug', 'categories.sell_at_mrp']);
+
+        $sellAtMrp = (bool) ($product->cat_info->sell_at_mrp ?? false)
+            || $linkedCategories->contains(fn ($c) => (bool) ($c->sell_at_mrp ?? false));
+
+        if ($sellAtMrp) {
+            $mrp = round(max(0, (float) $product->price), 2);
+            $pricing = [
+                'price' => $mrp,
+                'discount' => 0.0,
+                'special_price' => $mrp,
+            ];
+        } else {
+            $pricing = \App\Models\Product::normalizePricing(
+                $product->price,
+                $product->discount,
+                $product->special_price
+            );
+        }
 
         return response()->json([
             'id' => (string) $product->id,
@@ -75,18 +91,16 @@ public function index()
             'special_price' => (float) $pricing['special_price'],
             'discount' => (float) $pricing['discount'],
             'quantityAvailable' => (int) $product->stock,
-            'category' => $product->cat_info->title ?? '',
-            'categories' => $product->relationLoaded('categories')
-                ? $product->categories->map(fn ($c) => [
-                    'id' => $c->id,
-                    'title' => $c->title,
-                    'slug' => $c->slug,
-                ])->values()
-                : $product->categories()->get(['categories.id', 'categories.title', 'categories.slug'])->map(fn ($c) => [
-                    'id' => $c->id,
-                    'title' => $c->title,
-                    'slug' => $c->slug,
-                ])->values(),
+            'category' => $product->cat_info->slug ?? ($product->cat_info->title ?? ''),
+            'category_title' => $product->cat_info->title ?? '',
+            'sell_at_mrp' => $sellAtMrp,
+            'apply_sale' => !$sellAtMrp,
+            'categories' => $linkedCategories->map(fn ($c) => [
+                'id' => $c->id,
+                'title' => $c->title,
+                'slug' => $c->slug,
+                'sell_at_mrp' => (bool) ($c->sell_at_mrp ?? false),
+            ])->values(),
 
             'currentPrice' => (float) $pricing['special_price'],
 

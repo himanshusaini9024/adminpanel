@@ -40,11 +40,18 @@ class CategoryController extends Controller
         $validatedData = $request->validate([
             'title' => 'required|string',
             'summary' => 'nullable|string',
+            'meta_title' => 'nullable|string|max:255',
+            'meta_description' => 'nullable|string|max:500',
+            'h1' => 'nullable|string|max:255',
+            'h2' => 'nullable|string|max:255',
             'photo' => 'nullable|string',
             'photo_mobile' => 'nullable|string',
             'status' => 'required|in:active,inactive',
             'is_parent' => 'sometimes|in:1',
             'parent_id' => 'nullable|exists:categories,id',
+            // Form sends hidden 0 + checkbox 1; allow both
+            'sell_at_mrp' => 'nullable|in:0,1',
+            'show_in_menu' => 'nullable|in:0,1',
         ]);
 
         if (!empty($validatedData['photo'])) {
@@ -57,6 +64,9 @@ class CategoryController extends Controller
         $slug = generateUniqueSlug($request->title, Category::class);
         $validatedData['slug'] = $slug;
         $validatedData['is_parent'] = $request->input('is_parent', 0);
+        // hidden 0 + checkbox 1 → boolean() reads the effective value
+            $validatedData['sell_at_mrp'] = $request->boolean('sell_at_mrp');
+        $validatedData['show_in_menu'] = $request->boolean('show_in_menu');
 
         $category = Category::create($validatedData);
 
@@ -111,11 +121,17 @@ class CategoryController extends Controller
         $validatedData = $request->validate([
             'title' => 'required|string',
             'summary' => 'nullable|string',
+            'meta_title' => 'nullable|string|max:255',
+            'meta_description' => 'nullable|string|max:500',
+            'h1' => 'nullable|string|max:255',
+            'h2' => 'nullable|string|max:255',
             'photo' => 'required',
             'photo_mobile' => 'nullable|string',
             'status' => 'required|in:active,inactive',
             'is_parent' => 'sometimes|in:1',
             'parent_id' => 'nullable|exists:categories,id',
+            'sell_at_mrp' => 'nullable|in:0,1',
+            'show_in_menu' => 'nullable|in:0,1',
         ]);
 
         if ($request->filled('photo') && is_string($request->photo)) {
@@ -132,11 +148,10 @@ class CategoryController extends Controller
         } else {
             $validatedData['photo_mobile'] = $category->photo_mobile;
         }
-  
-            
-
 
         $validatedData['is_parent'] = $request->input('is_parent', 0);
+        $validatedData['sell_at_mrp'] = $request->boolean('sell_at_mrp');
+        $validatedData['show_in_menu'] = $request->boolean('show_in_menu');
 
         $status = $category->update($validatedData);
 
