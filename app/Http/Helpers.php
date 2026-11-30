@@ -362,57 +362,105 @@ if (!function_exists('format_bygones_description_html')) {
             return '';
         }
 
-        // Flatten then re-split so mashed single-paragraph descriptions still work.
-        $flat = trim(implode(' ', $rawLines));
-        $flat = preg_replace('/\s+/', ' ', $flat);
-
         $intro = $introNeedle;
-        $rest = $flat;
-
-        if (preg_match('/^-?\s*' . preg_quote($introNeedle, '/') . '\s*/iu', $flat, $m)) {
-            $rest = trim(substr($flat, strlen($m[0])));
-        }
-
-        $rest = preg_replace('/^[-–—•]\s*/u', '', $rest);
-        $rest = trim($rest);
-
-        $features = [];
-        if (preg_match('/\bDetails\s*:\s*(.+)$/iu', $rest, $dm)) {
-            $rest = trim(substr($rest, 0, -strlen($dm[0])));
-            foreach (preg_split('/\s*;\s*/', $dm[1]) as $feat) {
-                $feat = trim(ltrim(trim($feat), "-–—• \t"));
-                if ($feat !== '') {
-                    $features[] = $feat;
-                }
-            }
-        } else {
-            // Already bullet-style feature lines after the story
-            $chunks = preg_split('/\s+(?=[-–—•]\s*[a-z0-9])/u', $rest);
-            if (count($chunks) > 1) {
-                $rest = trim(array_shift($chunks));
-                foreach ($chunks as $chunk) {
-                    $feat = trim(ltrim(trim($chunk), "-–—• \t"));
-                    if ($feat !== '') {
-                        $features[] = $feat;
-                    }
-                }
-            }
-        }
-
-        $story = trim(ltrim(trim($rest), "-–—• \t"));
-        if ($story !== '' && !preg_match('/[.!?]$/u', $story)) {
-            $story .= '.';
-        }
-
         $esc = static function (string $text): string {
             return htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         };
+
+        // Split a blob into bullet segments. Matches "-foo", "- Foo", "-One of a kind- …"
+        // (uppercase included — previous regex only matched lowercase and dropped new lines).
+        $splitBullets = static function (string $text): array {
+            $text = trim($text);
+            if ($text === '') {
+                return [];
+            }
+
+            if (preg_match('/\bDetails\s*:\s*(.+)$/iu', $text, $dm)) {
+                $before = trim(substr($text, 0, -strlen($dm[0])));
+                $parts = $before !== '' ? [$before] : [];
+                foreach (preg_split('/\s*;\s*/', $dm[1]) as $feat) {
+                    $feat = trim(ltrim(trim($feat), "-–—• \t"));
+                    if ($feat !== '') {
+                        $parts[] = $feat;
+                    }
+                }
+
+                return $parts;
+            }
+
+            // Keep intentional newlines, then also split inline " - Next bullet"
+            $segments = [];
+            foreach (preg_split("/\r\n|\r|\n/", $text) as $line) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                $chunks = preg_split('/\s+(?=[-–—•]\s*\S)/u', $line);
+                foreach ($chunks as $chunk) {
+                    $chunk = trim(ltrim(trim($chunk), "-–—• \t"));
+                    if ($chunk !== '') {
+                        $segments[] = $chunk;
+                    }
+                }
+            }
+
+            return $segments;
+        };
+
+        // Drop the shared intro from the first line(s), keep everything else as body lines.
+        $bodyLines = [];
+        $introConsumed = false;
+        foreach ($rawLines as $line) {
+            $trimmed = trim($line);
+            if (!$introConsumed && preg_match('/^-?\s*' . preg_quote($introNeedle, '/') . '\s*(.*)$/iu', $trimmed, $m)) {
+                $introConsumed = true;
+                $after = trim($m[1] ?? '');
+                if ($after !== '') {
+                    $bodyLines[] = $after;
+                }
+                continue;
+            }
+            if (!$introConsumed && stripos($trimmed, 'Kantha is a traditional craft') !== false) {
+                // Intro may be split oddly — skip matching line once found via flat path below
+                continue;
+            }
+            $bodyLines[] = $trimmed;
+        }
+
+        if (!$introConsumed) {
+            $flat = trim(preg_replace('/\s+/', ' ', implode(' ', $rawLines)));
+            if (preg_match('/^-?\s*' . preg_quote($introNeedle, '/') . '\s*(.*)$/iu', $flat, $m)) {
+                $bodyLines = [trim($m[1] ?? '')];
+                $introConsumed = true;
+            } else {
+                $bodyLines = $rawLines;
+            }
+        }
+
+        $segments = $splitBullets(implode("\n", array_filter($bodyLines, fn ($l) => trim($l) !== '')));
+
+        $story = '';
+        $features = [];
+        if (!empty($segments)) {
+            $story = array_shift($segments);
+            $features = $segments;
+        }
+
+        $story = trim(ltrim(trim($story), "-–—• \t"));
+        if ($story !== '' && !preg_match('/[.!?]$/u', $story)) {
+            $story .= '.';
+        }
 
         $futuraLines = [];
         if ($story !== '') {
             $futuraLines[] = '- ' . $story;
         }
         foreach ($features as $feat) {
+            $feat = trim($feat);
+            if ($feat === '') {
+                continue;
+            }
+            // Keep author formatting like "One of a kind- Each jacket…"
             $futuraLines[] = '-' . $feat;
         }
 
