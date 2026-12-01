@@ -35,11 +35,19 @@ class MetaConversionsService
     {
         $order->loadMissing('items');
 
-        $contents = $order->items->map(fn ($item) => [
-            'id' => (string) $item->product_id,
-            'quantity' => (int) $item->quantity,
-            'item_price' => (float) $item->price,
-        ])->values()->all();
+        // Catalogue retailer id = sku (same as GoogleMerchantFeedService g:id).
+        $contents = $order->items->map(function ($item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            $id = $sku !== ''
+                ? $sku
+                : ('DF-' . ($item->product_id ?? ''));
+
+            return [
+                'id' => $id,
+                'quantity' => (int) $item->quantity,
+                'item_price' => (float) $item->price,
+            ];
+        })->values()->all();
 
         $eventSourceUrl = $context['event_source_url']
             ?? rtrim((string) config('services.webpush.storefront_url'), '/') . '/checkout';
@@ -56,6 +64,7 @@ class MetaConversionsService
                 'value' => round((float) $order->total_amount, 2),
                 'order_id' => (string) $order->order_number,
                 'content_type' => 'product',
+                'content_ids' => array_values(array_column($contents, 'id')),
                 'contents' => $contents,
                 'num_items' => array_sum(array_column($contents, 'quantity')),
             ],
