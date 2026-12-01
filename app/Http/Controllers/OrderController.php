@@ -22,13 +22,81 @@ class OrderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index()
+    public function index(Request $request)
     {
-        $orders = Order::query()
-            ->orderByDesc('id')
-            ->paginate(10);
+        $query = Order::query();
 
-        return view('backend.order.index')->with('orders', $orders);
+        $q = trim((string) $request->input('q', ''));
+        if ($q !== '') {
+            $query->where(function ($builder) use ($q) {
+                $builder->where('order_number', 'like', "%{$q}%")
+                    ->orWhere('first_name', 'like', "%{$q}%")
+                    ->orWhere('last_name', 'like', "%{$q}%")
+                    ->orWhere('email', 'like', "%{$q}%")
+                    ->orWhere('phone', 'like', "%{$q}%")
+                    ->orWhere('awb_code', 'like', "%{$q}%");
+            });
+        }
+
+        if ($request->filled('status') && array_key_exists($request->status, Order::STATUS_LABELS)) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('payment_method') && array_key_exists($request->payment_method, Order::PAYMENT_METHOD_LABELS)) {
+            $query->where('payment_method', $request->payment_method);
+        }
+
+        if ($request->filled('payment_status') && in_array($request->payment_status, ['paid', 'unpaid'], true)) {
+            $query->where('payment_status', $request->payment_status);
+        }
+
+        if ($request->filled('order_source') && array_key_exists($request->order_source, Order::SOURCE_LABELS)) {
+            $query->where('order_source', $request->order_source);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('created_at', '>=', $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('created_at', '<=', $request->date_to);
+        }
+
+        $sort = (string) $request->input('sort', 'newest');
+        switch ($sort) {
+            case 'oldest':
+                $query->orderBy('id', 'asc');
+                break;
+            case 'amount_high':
+                $query->orderByDesc('total_amount')->orderByDesc('id');
+                break;
+            case 'amount_low':
+                $query->orderBy('total_amount', 'asc')->orderByDesc('id');
+                break;
+            case 'name_az':
+                $query->orderBy('first_name', 'asc')->orderByDesc('id');
+                break;
+            case 'newest':
+            default:
+                $query->orderByDesc('id');
+                break;
+        }
+
+        $orders = $query->paginate(20)->appends($request->query());
+
+        return view('backend.order.index', [
+            'orders' => $orders,
+            'filters' => [
+                'q' => $q,
+                'status' => $request->input('status', ''),
+                'payment_method' => $request->input('payment_method', ''),
+                'payment_status' => $request->input('payment_status', ''),
+                'order_source' => $request->input('order_source', ''),
+                'date_from' => $request->input('date_from', ''),
+                'date_to' => $request->input('date_to', ''),
+                'sort' => $sort,
+            ],
+        ]);
     }
 
     /**
