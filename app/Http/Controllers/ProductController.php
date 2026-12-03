@@ -11,10 +11,108 @@ use App\Models\Brand;
 
 class ProductController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::getAllProduct();
-        return view('backend.product.index', compact('products'));
+        $query = Product::with(['cat_info', 'sub_cat_info', 'categories', 'brand']);
+
+        $q = trim((string) $request->input('q', ''));
+        if ($q !== '') {
+            $query->where(function ($builder) use ($q) {
+                $builder->where('title', 'like', "%{$q}%")
+                    ->orWhere('sku', 'like', "%{$q}%")
+                    ->orWhere('slug', 'like', "%{$q}%")
+                    ->orWhere('color', 'like', "%{$q}%");
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $categoryId = (int) $request->category_id;
+            $query->where(function ($builder) use ($categoryId) {
+                $builder->where('cat_id', $categoryId)
+                    ->orWhere('child_cat_id', $categoryId)
+                    ->orWhereHas('categories', function ($catQuery) use ($categoryId) {
+                        $catQuery->where('categories.id', $categoryId);
+                    });
+            });
+        }
+
+        if ($request->filled('status') && in_array($request->status, ['active', 'inactive'], true)) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('condition') && in_array($request->condition, ['default', 'new', 'hot'], true)) {
+            $query->where('condition', $request->condition);
+        }
+
+        if ($request->filled('is_featured') && in_array($request->is_featured, ['0', '1'], true)) {
+            $query->where('is_featured', (int) $request->is_featured);
+        }
+
+        if ($request->filled('stock')) {
+            if ($request->stock === 'in') {
+                $query->where('stock', '>', 0);
+            } elseif ($request->stock === 'out') {
+                $query->where('stock', '<=', 0);
+            }
+        }
+
+        if ($request->filled('brand_id')) {
+            $query->where('brand_id', (int) $request->brand_id);
+        }
+
+        $sort = (string) $request->input('sort', 'sort_order');
+        switch ($sort) {
+            case 'newest':
+                $query->orderByDesc('id');
+                break;
+            case 'oldest':
+                $query->orderBy('id', 'asc');
+                break;
+            case 'title_az':
+                $query->orderBy('title', 'asc');
+                break;
+            case 'title_za':
+                $query->orderBy('title', 'desc');
+                break;
+            case 'price_high':
+                $query->orderByDesc('price')->orderByDesc('id');
+                break;
+            case 'price_low':
+                $query->orderBy('price', 'asc')->orderByDesc('id');
+                break;
+            case 'stock_high':
+                $query->orderByDesc('stock')->orderByDesc('id');
+                break;
+            case 'stock_low':
+                $query->orderBy('stock', 'asc')->orderByDesc('id');
+                break;
+            case 'sort_order':
+            default:
+                $query->orderByRaw('sort_order IS NULL')
+                    ->orderBy('sort_order', 'asc')
+                    ->orderByDesc('id');
+                break;
+        }
+
+        $products = $query->paginate(20)->appends($request->query());
+        $categories = Category::orderBy('title')->get(['id', 'title']);
+        $brands = Brand::orderBy('title')->get(['id', 'title']);
+
+        return view('backend.product.index', [
+            'products' => $products,
+            'categories' => $categories,
+            'brands' => $brands,
+            'filters' => [
+                'q' => $q,
+                'category_id' => $request->input('category_id', ''),
+                'status' => $request->input('status', ''),
+                'condition' => $request->input('condition', ''),
+                'is_featured' => $request->input('is_featured', ''),
+                'stock' => $request->input('stock', ''),
+                'brand_id' => $request->input('brand_id', ''),
+                'sort' => $sort,
+            ],
+        ]);
     }
 
     public function create()
