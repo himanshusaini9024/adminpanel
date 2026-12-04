@@ -144,16 +144,6 @@ return new class extends Migration
                 'h2' => 'Materials that shape every garment',
                 'crawl_description' => 'True craftsmanship starts with the material—chosen with care for wearer and world.',
             ],
-            [
-                'page_key' => 'home',
-                'label' => 'Home',
-                'path' => '/',
-                'meta_title' => 'Dhirago | Luxury Indian Menswear',
-                'meta_description' => 'Discover Dhirago, a luxury Indian menswear brand offering premium shirts, jackets, and handcrafted garments with natural fabrics and timeless design.',
-                'h1' => null,
-                'h2' => null,
-                'crawl_description' => 'Dhirago Fashion is a luxury Indian menswear brand from Udaipur. We craft premium shirts, jackets, and timeless garments with natural fabrics, hand embroidery, block printing, and thoughtful design.',
-            ],
         ];
 
         foreach ($rows as &$row) {
