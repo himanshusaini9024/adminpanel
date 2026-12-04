@@ -83,7 +83,7 @@
     </li>
     @endmodule
 
-    @if(auth()->user()->canModule('categories') || auth()->user()->canModule('brands') || auth()->user()->canModule('products') || auth()->user()->canModule('shipping') || auth()->user()->canModule('returns') || auth()->user()->canModule('reviews'))
+    @if(auth()->user()->canModule('categories') || auth()->user()->canModule('page_seo') || auth()->user()->canModule('brands') || auth()->user()->canModule('products') || auth()->user()->canModule('shipping') || auth()->user()->canModule('returns') || auth()->user()->canModule('reviews'))
     <hr class="sidebar-divider">
     <div class="sidebar-heading">Shop</div>
 
@@ -100,6 +100,15 @@
             <a class="collapse-item" href="{{route('category.create')}}">Add Category</a>
           </div>
         </div>
+    </li>
+    @endmodule
+
+    @module('page_seo')
+    <li class="nav-item">
+      <a class="nav-link" href="{{ route('page-seo.index') }}">
+        <i class="fas fa-search"></i>
+        <span>Page SEO</span>
+      </a>
     </li>
     @endmodule
 

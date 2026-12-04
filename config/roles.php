@@ -35,6 +35,7 @@ return [
         'products' => 'Products',
         'merchant_feed' => 'Merchant Feed',
         'categories' => 'Shop Categories',
+        'page_seo' => 'Page SEO',
         'brands' => 'Brands',
         'banners' => 'Banners',
         'posts' => 'Posts / Blog',
@@ -49,12 +50,12 @@ return [
      */
     'permissions' => [
         'seo' => [
-            'dashboard', 'file_manager', 'banners', 'brands', 'categories',
+            'dashboard', 'file_manager', 'banners', 'brands', 'categories', 'page_seo',
             'products', 'merchant_feed', 'posts', 'reviews', 'profile',
         ],
         'marketing' => [
             'dashboard', 'file_manager', 'customers', 'push', 'whatsapp',
-            'banners', 'brands', 'products', 'posts', 'reviews', 'coupons', 'profile',
+            'banners', 'brands', 'products', 'page_seo', 'posts', 'reviews', 'coupons', 'profile',
         ],
         'sales' => [
             'dashboard', 'customers', 'orders', 'returns', 'shipping',
@@ -81,6 +82,7 @@ return [
         'banner.' => 'banners',
         'brand.' => 'brands',
         'category.' => 'categories',
+        'page-seo.' => 'page_seo',
         'product.' => 'products',
         'product.bulk.' => 'products',
         'merchant-feed.' => 'merchant_feed',

@@ -36,6 +36,8 @@ Route::get('/search', [HomepageController::class, 'search']);
 
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/category/{slug}', [CategoryController::class, 'show']);
+Route::get('/page-seo', [App\Http\Controllers\Api\PageSeoController::class, 'index']);
+Route::get('/page-seo/{key}', [App\Http\Controllers\Api\PageSeoController::class, 'show']);
 
 // Google Merchant Center product feed (token-protected)
 Route::get('/merchant/feed.xml', [App\Http\Controllers\Api\MerchantFeedController::class, 'xml']);

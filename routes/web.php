@@ -217,6 +217,9 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'admin']], function 
     Route::resource('banner', App\Http\Controllers\BannerController::class);
     Route::resource('brand', App\Http\Controllers\BrandController::class);
     Route::resource('category', App\Http\Controllers\CategoryController::class);
+    Route::get('page-seo', [App\Http\Controllers\PageSeoController::class, 'index'])->name('page-seo.index');
+    Route::get('page-seo/{id}/edit', [App\Http\Controllers\PageSeoController::class, 'edit'])->name('page-seo.edit');
+    Route::put('page-seo/{id}', [App\Http\Controllers\PageSeoController::class, 'update'])->name('page-seo.update');
     Route::get('product/bulk-upload', [App\Http\Controllers\ProductBulkUploadController::class, 'index'])->name('product.bulk.index');
     Route::get('product/bulk-upload/template', [App\Http\Controllers\ProductBulkUploadController::class, 'template'])->name('product.bulk.template');
     Route::post('product/bulk-upload', [App\Http\Controllers\ProductBulkUploadController::class, 'store'])->name('product.bulk.store');
