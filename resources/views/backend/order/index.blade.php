@@ -92,6 +92,7 @@
               <th>ID</th>
               <th>Order No.</th>
               <th>Name</th>
+              <th>City</th>
               <th>Phone / Email</th>
               <th>Qty</th>
               <th>Payment</th>
@@ -114,7 +115,8 @@
                           <br><small class="text-muted">AWB {{ $order->awb_code }}</small>
                         @endif
                     </td>
-                    <td>{{ trim($order->first_name.' '.$order->last_name) }}</td>
+                    <td>{{ $order->first_name ?: '—' }}</td>
+                    <td>{{ $order->city ?: '—' }}</td>
                     <td>
                       @if($order->phone)<div>{{ $order->phone }}</div>@endif
                       @if($order->email)<small class="text-muted">{{ $order->email }}</small>@endif
