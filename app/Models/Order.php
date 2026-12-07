@@ -181,9 +181,20 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    /**
+     * Latest return (kept for older UI). Prefer returnRequests() for partial returns.
+     */
     public function returnRequest()
     {
-        return $this->hasOne(ReturnOrder::class, 'order_number', 'order_number');
+        return $this->hasOne(ReturnOrder::class, 'order_id', 'id')->latestOfMany();
+    }
+
+    /**
+     * All return/exchange requests on this order (one per line item possible).
+     */
+    public function returnRequests()
+    {
+        return $this->hasMany(ReturnOrder::class, 'order_id', 'id');
     }
 
     public function replacementOrder()

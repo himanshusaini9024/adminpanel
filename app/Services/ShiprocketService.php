@@ -252,17 +252,18 @@ class ShiprocketService
             'shipping_email' => $warehouse['email'] ?: (string) env('MAIL_FROM_ADDRESS', 'contact@dhirago.com'),
             'shipping_phone' => preg_replace('/\D+/', '', (string) $warehouse['phone']),
 
+            // Only the returned line item goes on the reverse pickup — not the full order.
             'order_items' => [
                 [
                     'name' => mb_substr((string) ($orderItem->name ?? 'Return Product'), 0, 100),
                     'sku' => (string) ($sku ?: ($orderItem->sku ?? ('RET-' . $return->id))),
-                    'units' => 1,
-                    'selling_price' => (float) ($orderItem->price ?? $order->total_amount),
+                    'units' => max(1, (int) ($orderItem->quantity ?? 1)),
+                    'selling_price' => (float) ($orderItem->price ?? 0),
                 ],
             ],
 
             'payment_method' => 'Prepaid',
-            'sub_total' => (float) ($orderItem->price ?? $order->total_amount),
+            'sub_total' => (float) ($orderItem->price ?? 0) * max(1, (int) ($orderItem->quantity ?? 1)),
             'length' => 25,
             'breadth' => 20,
             'height' => 3,

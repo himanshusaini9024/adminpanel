@@ -31,6 +31,13 @@ class ReturnOrder extends Model
         'reverse_shipment_id',
         'refund_id',
         'refund_amount',
+        'refund_method',
+        'refund_notes',
+        'refund_account_name',
+        'refund_bank_name',
+        'refund_account_number',
+        'refund_ifsc',
+        'refund_upi',
         'refunded_at',
         'courier',
     ];

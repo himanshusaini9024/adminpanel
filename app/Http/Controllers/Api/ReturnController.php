@@ -37,6 +37,11 @@ class ReturnController extends Controller
             'comment'       => 'required|string',
             'type'          => 'required|in:return,exchange',
             'exchange_size' => 'required_if:type,exchange',
+            'refund_account_name'   => 'nullable|string|max:120',
+            'refund_bank_name'      => 'nullable|string|max:120',
+            'refund_account_number' => 'nullable|string|max:40',
+            'refund_ifsc'           => 'nullable|string|max:20',
+            'refund_upi'            => 'nullable|string|max:80',
         ]);
 
         $order = Order::where('order_number', $request->order_id)
@@ -68,15 +73,44 @@ class ReturnController extends Controller
             ], 400);
         }
 
-        $existing = ReturnOrder::where('order_id', $order->id)->first();
+        // Partial returns: allow other items on the same order to be returned later.
+        // Block only if THIS line item already has an active (non-rejected) request.
+        $existingForItem = ReturnOrder::where('order_id', $order->id)
+            ->where('order_item_id', $orderItem->id)
+            ->where('status', '!=', 'rejected')
+            ->first();
 
-        if ($existing) {
+        if ($existingForItem) {
             return response()->json([
-                'message' => 'A return/exchange request already exists for this order',
+                'message' => 'A return/exchange request already exists for this product',
             ], 400);
         }
 
-        $return = DB::transaction(function () use ($order, $orderItem, $request, $customerId) {
+        $isCodOrder = strtolower((string) $order->payment_method) === 'cod'
+            || empty($order->razorpay_payment_id);
+        $needsBankDetails = $isCodOrder && $request->type === 'return';
+
+        if ($needsBankDetails) {
+            $hasUpi = filled($request->refund_upi);
+            $hasBank = filled($request->refund_account_name)
+                && filled($request->refund_bank_name)
+                && filled($request->refund_account_number)
+                && filled($request->refund_ifsc);
+
+            if (!$hasUpi && !$hasBank) {
+                return response()->json([
+                    'message' => 'For COD refunds, please provide UPI ID or complete bank account details.',
+                ], 422);
+            }
+
+            if ($hasBank && !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/i', (string) $request->refund_ifsc)) {
+                return response()->json([
+                    'message' => 'Please enter a valid IFSC code.',
+                ], 422);
+            }
+        }
+
+        $return = DB::transaction(function () use ($order, $orderItem, $request, $customerId, $needsBankDetails) {
             return ReturnOrder::create([
                 'order_id'      => $order->id,
                 'order_item_id' => $orderItem->id,
@@ -87,6 +121,11 @@ class ReturnController extends Controller
                 'exchange_size' => $request->exchange_size,
                 'comment'       => $request->comment,
                 'status'        => 'pending',
+                'refund_account_name'   => $needsBankDetails ? $request->refund_account_name : null,
+                'refund_bank_name'      => $needsBankDetails ? $request->refund_bank_name : null,
+                'refund_account_number' => $needsBankDetails ? $request->refund_account_number : null,
+                'refund_ifsc'           => $needsBankDetails ? strtoupper((string) $request->refund_ifsc) : null,
+                'refund_upi'            => $needsBankDetails ? $request->refund_upi : null,
             ]);
         });
 
@@ -222,12 +261,14 @@ class ReturnController extends Controller
     }
 
     /**
-     * ADMIN: issue a Razorpay refund for a return once the item is received.
+     * ADMIN: refund only the returned line item once it is received.
+     * - Online/Razorpay: partial refund of that item amount
+     * - COD: mark as manually refunded (UPI/bank/store credit handled offline)
      */
     public function processRefund($id, $paymentId)
     {
         try {
-            $return = ReturnOrder::with('order')->findOrFail($id);
+            $return = ReturnOrder::with(['order', 'orderItem'])->findOrFail($id);
 
             if ($return->type !== 'return') {
                 return back()->with('error', 'This request is an exchange, not a return.');
@@ -237,27 +278,112 @@ class ReturnController extends Controller
                 return back()->with('error', 'Product not received yet');
             }
 
+            $order = $return->order;
+            $item = $return->orderItem;
+            $refundAmount = round(
+                (float) ($item->price ?? 0) * max(1, (int) ($item->quantity ?? 1)),
+                2
+            );
+
+            if ($refundAmount <= 0) {
+                return back()->with('error', 'Could not calculate refund amount for this item.');
+            }
+
+            $isCod = strtolower((string) $order->payment_method) === 'cod'
+                || empty($order->razorpay_payment_id)
+                || in_array((string) $paymentId, ['cod', '0', 'null', '-'], true);
+
+            if ($isCod) {
+                $bankSummary = collect([
+                    $return->refund_upi ? 'UPI: ' . $return->refund_upi : null,
+                    $return->refund_account_name ? 'Name: ' . $return->refund_account_name : null,
+                    $return->refund_bank_name ? 'Bank: ' . $return->refund_bank_name : null,
+                    $return->refund_account_number ? 'A/C: ' . $return->refund_account_number : null,
+                    $return->refund_ifsc ? 'IFSC: ' . $return->refund_ifsc : null,
+                ])->filter()->implode(' | ');
+
+                if ($bankSummary === '') {
+                    return back()->with(
+                        'error',
+                        'Customer bank/UPI details are missing. Ask the customer to share refund details before marking paid.'
+                    );
+                }
+
+                $return->update([
+                    'status'        => 'refunded',
+                    'refund_id'     => 'COD-' . $return->id . '-' . now()->format('YmdHis'),
+                    'refund_amount' => $refundAmount,
+                    'refunded_at'   => now(),
+                    'refund_method' => 'cod_manual',
+                    'refund_notes'  => 'COD refund paid manually. ' . $bankSummary,
+                ]);
+
+                $this->maybeMarkOrderFullyRefunded($order);
+                $return->notifyCustomer('delivered');
+
+                return back()->with(
+                    'success',
+                    'COD refund marked for ₹' . number_format($refundAmount, 2)
+                    . '. Transfer to: ' . $bankSummary
+                );
+            }
+
+            $razorpayPaymentId = $order->razorpay_payment_id ?: $paymentId;
             $api = new Api(env('RAZORPAY_KEY_ID'), env('RAZORPAY_KEY_SECRET'));
 
+            // Partial refund: only the returned product amount (paise)
             $refund = $api->payment
-                ->fetch($paymentId)
-                ->refund(['amount' => $return->order->total_amount * 100]);
+                ->fetch($razorpayPaymentId)
+                ->refund([
+                    'amount' => (int) round($refundAmount * 100),
+                    'notes'  => [
+                        'return_id'     => (string) $return->id,
+                        'order_number'  => (string) $order->order_number,
+                        'order_item_id' => (string) $return->order_item_id,
+                        'reason'        => 'partial_return',
+                    ],
+                ]);
 
             $return->update([
-                'status'         => 'refunded',
-                'refund_id'      => $refund['id'],
-                'refund_amount'  => $return->order->total_amount,
-                'refunded_at'    => now(),
+                'status'        => 'refunded',
+                'refund_id'     => $refund['id'],
+                'refund_amount' => $refundAmount,
+                'refunded_at'   => now(),
+                'refund_method' => 'razorpay',
             ]);
 
-            $return->order->update(['status' => 'refunded']);
+            $this->maybeMarkOrderFullyRefunded($order);
             $return->notifyCustomer('delivered');
 
-            return back()->with('success', 'Refund processed successfully');
+            return back()->with(
+                'success',
+                'Partial refund of ₹' . number_format($refundAmount, 2) . ' processed successfully'
+            );
         } catch (\Exception $e) {
             Log::error('Refund Error', ['message' => $e->getMessage()]);
 
             return back()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Mark parent order refunded only when every line item has a completed refund.
+     */
+    private function maybeMarkOrderFullyRefunded(Order $order): void
+    {
+        $itemIds = $order->items()->pluck('id');
+        if ($itemIds->isEmpty()) {
+            return;
+        }
+
+        $refundedItemIds = ReturnOrder::where('order_id', $order->id)
+            ->where('status', 'refunded')
+            ->whereNotNull('order_item_id')
+            ->pluck('order_item_id')
+            ->unique();
+
+        if ($itemIds->diff($refundedItemIds)->isEmpty()) {
+            $order->update(['status' => 'refunded']);
         }
     }
 

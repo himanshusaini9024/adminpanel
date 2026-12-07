@@ -37,6 +37,9 @@ class OrderController extends Controller
                 'returnRequest',
                 'returnRequest.orderItem',
                 'returnRequest.replacementOrder.items',
+                'returnRequests',
+                'returnRequests.orderItem',
+                'returnRequests.replacementOrder.items',
             ])
             ->where('customer_id', $customerId)
             ->latest()

@@ -27,15 +27,15 @@
                     <tr>
                         <th>ID</th>
                         <th>Order</th>
+                        <th>Item</th>
                         <th>Customer</th>
+                        <th>Pay</th>
                         <th>Reason</th>
-                        <th>Comment</th>
                         <th>Status</th>
                         <th>Type</th>
                         <th>Exchange Size</th>
-                        <th>Refund Process</th>
+                        <th>Refund</th>
                         <th>Reverse AWB</th>
-                        <th>Courier</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -43,24 +43,72 @@
                 <tbody>
 
                     @forelse($returns as $return)
+                    @php
+                        $order = $return->order;
+                        $item = $return->orderItem;
+                        $isCod = strtolower((string) ($order->payment_method ?? '')) === 'cod'
+                            || empty($order->razorpay_payment_id);
+                        $refundAmount = round(
+                            (float) ($item->price ?? 0) * max(1, (int) ($item->quantity ?? 1)),
+                            2
+                        );
+                        $refundPaymentKey = $isCod
+                            ? 'cod'
+                            : ($order->razorpay_payment_id ?: 'cod');
+                    @endphp
 
                     <tr class="{{ ($return->type ?? '') === 'exchange' ? 'bg-warning' : '' }}">
                         <td>{{ $return->id }}</td>
 
                         <td>
-                            #{{ $return->order->order_number ?? 'N/A' }}
+                            #{{ $order->order_number ?? 'N/A' }}
                         </td>
 
                         <td>
-                            {{ $return->order->first_name ?? '' }}
+                            <div class="small">
+                                {{ $item->name ?? ('Item #'.$return->order_item_id) }}
+                            </div>
+                            <div class="text-muted small">
+                                SKU: {{ $item->sku ?? '-' }}
+                                · Qty {{ $item->quantity ?? 1 }}
+                                · ₹{{ number_format($refundAmount, 2) }}
+                            </div>
+                        </td>
+
+                        <td>
+                            {{ $order->first_name ?? '' }}
+                            <div class="text-muted small">{{ $order->phone ?? '' }}</div>
+                        </td>
+
+                        <td>
+                            @if($isCod)
+                                <span class="badge badge-secondary">COD</span>
+                                @if($return->type === 'return')
+                                    <div class="small mt-1" style="max-width:180px;white-space:normal;">
+                                        @if($return->refund_upi)
+                                            <div><strong>UPI:</strong> {{ $return->refund_upi }}</div>
+                                        @endif
+                                        @if($return->refund_account_name || $return->refund_account_number)
+                                            <div><strong>A/C:</strong> {{ $return->refund_account_name }}</div>
+                                            <div>{{ $return->refund_bank_name }}</div>
+                                            <div>{{ $return->refund_account_number }}</div>
+                                            <div>IFSC {{ $return->refund_ifsc }}</div>
+                                        @endif
+                                        @if(!$return->refund_upi && !$return->refund_account_number)
+                                            <div class="text-danger">Bank details missing</div>
+                                        @endif
+                                    </div>
+                                @endif
+                            @else
+                                <span class="badge badge-info">Online</span>
+                            @endif
                         </td>
 
                         <td>
                             {{ $return->reason }}
-                        </td>
-
-                        <td>
-                            {{ $return->comment }}
+                            @if($return->comment)
+                                <div class="text-muted small">{{ \Illuminate\Support\Str::limit($return->comment, 60) }}</div>
+                            @endif
                         </td>
 
                         <td>
@@ -155,10 +203,6 @@
                         </td>
 
                         <td>
-                            {{ $return->courier ?? '-' }}
-                        </td>
-
-                        <td>
 
                             @if(in_array($return->status, ['pending', 'pickup_failed'], true))
 
@@ -189,15 +233,34 @@
                             @elseif($return->status == 'delivered')
 
                             @if($return->type == 'return')
+                            @php
+                                $codPayHint = trim(collect([
+                                    $return->refund_upi ? 'UPI '.$return->refund_upi : null,
+                                    $return->refund_account_number
+                                        ? ('A/C '.$return->refund_account_number.' / '.$return->refund_ifsc)
+                                        : null,
+                                ])->filter()->implode(' · '));
+                            @endphp
 
                             <form
-                                action="{{ url('admin/refund/'.$return->id.'/'.$return->order->razorpay_payment_id.'/process') }}"
-                                method="POST">
+                                action="{{ url('admin/refund/'.$return->id.'/'.$refundPaymentKey.'/process') }}"
+                                method="POST"
+                                onsubmit="return confirm('{{ $isCod
+                                    ? 'Confirm you paid ₹'.number_format($refundAmount, 2).' to customer'.($codPayHint !== '' ? ' ('.$codPayHint.')' : '').'?'
+                                    : 'Refund ₹'.number_format($refundAmount, 2).' for this returned item via Razorpay?' }}');">
 
                                 @csrf
 
-                                <button class="btn btn-warning btn-sm">
-                                    Refund
+                                <button
+                                    class="btn btn-warning btn-sm"
+                                    @if($isCod && $codPayHint === '')
+                                        disabled
+                                        title="Bank/UPI details missing"
+                                    @endif
+                                >
+                                    {{ $isCod
+                                        ? 'Mark COD Refund ₹'.number_format($refundAmount, 0)
+                                        : 'Refund ₹'.number_format($refundAmount, 0) }}
                                 </button>
 
                             </form>
@@ -218,14 +281,17 @@
 
                             @endif
 
+                            @elseif($return->status == 'refunded')
+                                <span class="badge badge-success">
+                                    ₹{{ number_format((float) ($return->refund_amount ?? 0), 2) }}
+                                    {{ $return->refund_method === 'cod_manual' ? 'COD' : 'Online' }}
+                                </span>
+
                             @else
 
                             <span class="text-muted">
                                 Processed
                             </span>
-
-
-
 
                             @endif
 
