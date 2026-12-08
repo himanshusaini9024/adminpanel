@@ -124,6 +124,17 @@
                                 Pickup Scheduled
                             </span>
 
+                            @elseif($return->status == 'pickup_failed')
+
+                            <span class="badge badge-danger">
+                                Pickup Failed
+                            </span>
+                            @if(!empty($return->refund_notes))
+                                <div class="text-danger small mt-1" style="max-width:220px;white-space:normal;">
+                                    {{ \Illuminate\Support\Str::limit($return->refund_notes, 140) }}
+                                </div>
+                            @endif
+
                               @elseif($return->status == 'picked_up')
 
                             <span class="badge badge-info">
@@ -140,6 +151,17 @@
 
                             <span class="badge badge-success">
                                 Completed
+                            </span>
+
+                            @elseif($return->status == 'refunded')
+
+                            <span class="badge badge-success">
+                                Refunded
+                            </span>
+
+                            @else
+                            <span class="badge badge-secondary">
+                                {{ $return->status }}
                             </span>
                             @endif
 

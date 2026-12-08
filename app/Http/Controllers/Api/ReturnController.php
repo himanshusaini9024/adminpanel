@@ -197,11 +197,17 @@ class ReturnController extends Controller
         }
 
         $previous = $return->status;
-        $return->update(['status' => 'pickup_failed']);
-        $return->notifyCustomer($previous);
-
         $detail = $response['message']
             ?? (($response['status'] ?? 'unknown') . ' (code ' . $statusCode . ')');
+
+        // Keep Shiprocket return ids even when AWB fails so Retry Pickup can reuse context.
+        $return->update([
+            'status'              => 'pickup_failed',
+            'reverse_order_id'    => $response['order_id'] ?? $return->reverse_order_id,
+            'reverse_shipment_id' => $response['shipment_id'] ?? $return->reverse_shipment_id,
+            'refund_notes'        => 'Shiprocket pickup failed: ' . $detail,
+        ]);
+        $return->notifyCustomer($previous);
 
         return back()->with('error', 'Failed to schedule reverse pickup: ' . $detail);
     }
