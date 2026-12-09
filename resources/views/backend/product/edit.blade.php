@@ -501,6 +501,7 @@
                     <div class="form-col-full">
                         <div class="form-group">
                             <label>Product Description </label>
+                            @include('backend.product.partials.description-builder')
                              <textarea name="product_description[1][description]" id="description"
                                       class="form-control" rows="8">{{ old('description', $product->description ?? '') }}</textarea>
                             <small style="color:var(--muted);display:block;margin-top:6px;">

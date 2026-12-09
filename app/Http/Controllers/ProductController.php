@@ -360,15 +360,26 @@ class ProductController extends Controller
     }
 
     /**
-     * Bygones products use the Kantha 2-span description layout; others use the default formatter.
+     * Preserve structured HTML from the description builder / rich-text editor
+     * (headings, bold, bullet lists, paragraphs). Only fall back to legacy
+     * plain-text formatters when plain text is submitted (e.g. CSV import).
      */
     private function formatDescriptionForCategories(?string $content, array $categoryIds): ?string
     {
-        if ($this->isBygonesCategorySelection($categoryIds)) {
-            return format_bygones_description_html($content);
+        $raw = trim((string) $content);
+        if ($raw === '') {
+            return null;
         }
 
-        return format_product_description_html($content);
+        if (preg_match('/<(p|ul|ol|li|strong|b|h[1-6]|div)\b/i', $raw)) {
+            return $raw;
+        }
+
+        if ($this->isBygonesCategorySelection($categoryIds)) {
+            return format_bygones_description_html($raw);
+        }
+
+        return format_product_description_html($raw);
     }
 
     private function isBygonesCategorySelection(array $categoryIds): bool

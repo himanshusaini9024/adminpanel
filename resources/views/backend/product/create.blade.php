@@ -75,6 +75,7 @@
 
         <div class="form-group">
           <label for="description" class="col-form-label">Description</label>
+          @include('backend.product.partials.description-builder')
           <textarea class="form-control" id="description" name="description">{{old('description')}}</textarea>
           @error('description')
           <span class="text-danger">{{$message}}</span>
