@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\InventoryMovement;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -37,20 +39,61 @@ class InventoryController extends Controller
         $maps = $this->inventory->stockMapsFor($products);
         $low = InventoryService::LOW_STOCK_THRESHOLD;
 
-        $rows = $products->map(function (Product $product) use ($maps, $low) {
+        // Sold units from active (non-cancelled) orders, grouped by product & size.
+        $productIds = $products->pluck('id')->all();
+        $soldTotals = [];
+        $soldBySize = [];
+        if ($productIds !== []) {
+            $soldRows = OrderItem::query()
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->whereIn('order_items.product_id', $productIds)
+                ->whereNotIn('orders.status', ['cancel', 'cancelled', 'rto_delivered'])
+                ->select(
+                    'order_items.product_id',
+                    'order_items.size',
+                    DB::raw('SUM(order_items.quantity) as qty')
+                )
+                ->groupBy('order_items.product_id', 'order_items.size')
+                ->get();
+
+            foreach ($soldRows as $sRow) {
+                $pid = (int) $sRow->product_id;
+                $qty = (int) $sRow->qty;
+                $sizeKey = InventoryService::normalizeSize($sRow->size);
+                $soldTotals[$pid] = ($soldTotals[$pid] ?? 0) + $qty;
+                if ($qty > 0) {
+                    $label = $sizeKey === '' ? 'One size' : $sizeKey;
+                    $soldBySize[$pid][$label] = ($soldBySize[$pid][$label] ?? 0) + $qty;
+                }
+            }
+        }
+
+        $rows = $products->map(function (Product $product) use ($maps, $low, $soldTotals, $soldBySize) {
             $map = $maps[$product->id] ?? [];
             $values = array_values($map);
+            $available = $this->inventory->totalAvailable($map);
+            $sold = (int) ($soldTotals[$product->id] ?? 0);
 
             return [
                 'product' => $product,
                 'map' => $map,
-                'total' => $this->inventory->totalAvailable($map),
+                'total' => $available,
+                'sold' => $sold,
+                'soldBySize' => $soldBySize[$product->id] ?? [],
+                'grandTotal' => $available + $sold,
                 'out' => $values !== [] && max($values) <= 0,
                 'some_out' => in_array(true, array_map(fn ($s) => $s <= 0, $values), true),
                 'low' => in_array(true, array_map(fn ($s) => $s > 0 && $s <= $low, $values), true),
                 'oversold' => $values !== [] && min($values) < 0,
             ];
         });
+
+        $summary = [
+            'products' => $rows->count(),
+            'available' => (int) $rows->sum('total'),
+            'sold' => (int) $rows->sum('sold'),
+            'grandTotal' => (int) $rows->sum('grandTotal'),
+        ];
 
         $counts = [
             'all' => $rows->count(),
@@ -69,6 +112,7 @@ class InventoryController extends Controller
         return view('backend.inventory.index', [
             'rows' => $rows->values(),
             'counts' => $counts,
+            'summary' => $summary,
             'filter' => $filter,
             'search' => $search,
             'lowThreshold' => $low,

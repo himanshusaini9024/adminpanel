@@ -40,11 +40,16 @@ class ReturnOrder extends Model
         'refund_upi',
         'refunded_at',
         'courier',
+        'extra_charge',
+        'extra_charge_status',
+        'extra_charge_reference',
+        'extra_charge_paid_at',
     ];
 
     protected $casts = [
         'refunded_at' => 'datetime',
         'restocked_at' => 'datetime',
+        'extra_charge_paid_at' => 'datetime',
     ];
 
     protected static function booted()

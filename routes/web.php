@@ -341,6 +341,21 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'admin']], function 
         [ReturnController::class, 'adminReturns']
     )->name('admin.returns');
 
+    Route::get(
+        '/returns/create',
+        [ReturnController::class, 'adminCreate']
+    )->name('admin.returns.create');
+
+    Route::get(
+        '/returns/order-lookup',
+        [ReturnController::class, 'adminOrderLookup']
+    )->name('admin.returns.orderLookup');
+
+    Route::post(
+        '/returns',
+        [ReturnController::class, 'adminStore']
+    )->name('admin.returns.store');
+
     Route::post(
         '/returns/{id}/{sku}/approve',
         [ReturnController::class, 'approve']
@@ -363,6 +378,7 @@ Route::post(
 
   Route::post('/returns/{id}/picked-up', [ReturnController::class, 'markPickedUp'])->name('admin.returns.pickedUp');
     Route::post('/returns/{id}/delivered', [ReturnController::class, 'markDelivered'])->name('admin.returns.delivered');
+    Route::post('/returns/{id}/mark-fee-paid', [ReturnController::class, 'markFeePaid'])->name('admin.returns.markFeePaid');
 });
 
 /*

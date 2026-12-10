@@ -8,6 +8,9 @@
      <a href="{{ route('order.pdf', $order->id) }}" class="btn btn-sm btn-primary shadow-sm float-right">
        <i class="fas fa-file-invoice fa-sm text-white-50"></i> Generate Invoice
      </a>
+     <a href="{{ route('admin.returns.create', ['order_number' => $order->order_number]) }}" class="btn btn-sm btn-warning shadow-sm float-right mr-2">
+       <i class="fas fa-undo fa-sm"></i> Create Return / Exchange
+     </a>
   </h5>
   <div class="card-body">
     @include('backend.layouts.notification')

@@ -17,6 +17,33 @@
     </div>
 
     <div class="card-body">
+        <div class="row mb-4">
+            <div class="col-6 col-md-3 mb-2">
+                <div class="border rounded p-3 text-center bg-light">
+                    <div class="h4 mb-0 font-weight-bold text-primary">{{ number_format($summary['grandTotal']) }}</div>
+                    <small class="text-muted">Total Inventory (In Stock + Sold)</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3 mb-2">
+                <div class="border rounded p-3 text-center bg-light">
+                    <div class="h4 mb-0 font-weight-bold text-success">{{ number_format($summary['available']) }}</div>
+                    <small class="text-muted">Available In Stock</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3 mb-2">
+                <div class="border rounded p-3 text-center bg-light">
+                    <div class="h4 mb-0 font-weight-bold text-info">{{ number_format($summary['sold']) }}</div>
+                    <small class="text-muted">Total Sold</small>
+                </div>
+            </div>
+            <div class="col-6 col-md-3 mb-2">
+                <div class="border rounded p-3 text-center bg-light">
+                    <div class="h4 mb-0 font-weight-bold text-dark">{{ number_format($summary['products']) }}</div>
+                    <small class="text-muted">Total Products</small>
+                </div>
+            </div>
+        </div>
+
         <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap:10px;">
             <div class="btn-group btn-group-sm" role="group">
                 @foreach([
@@ -48,7 +75,9 @@
                 <thead class="thead-light">
                     <tr>
                         <th>Product</th>
-                        <th>Stock per size</th>
+                        <th>Stock per size (Available)</th>
+                        <th class="text-center" style="width:90px;">Available</th>
+                        <th class="text-center" style="width:110px;">Sold</th>
                         <th class="text-center" style="width:90px;">Total</th>
                         <th style="width:120px;">Status</th>
                         <th style="width:190px;"></th>
@@ -84,7 +113,18 @@
                                     @endforeach
                                 </form>
                             </td>
-                            <td class="text-center font-weight-bold">{{ $row['total'] }}</td>
+                            <td class="text-center font-weight-bold text-success">{{ $row['total'] }}</td>
+                            <td class="text-center">
+                                <span class="font-weight-bold text-info">{{ $row['sold'] }}</span>
+                                @if(!empty($row['soldBySize']))
+                                    <small class="d-block text-muted">
+                                        @foreach($row['soldBySize'] as $sz => $sq)
+                                            {{ $sz }}: {{ $sq }}@if(!$loop->last), @endif
+                                        @endforeach
+                                    </small>
+                                @endif
+                            </td>
+                            <td class="text-center font-weight-bold">{{ $row['grandTotal'] }}</td>
                             <td>
                                 @if($row['out'])
                                     <span class="badge badge-danger">Out of stock</span>

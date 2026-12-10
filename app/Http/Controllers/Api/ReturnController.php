@@ -151,6 +151,205 @@ class ReturnController extends Controller
     }
 
     /**
+     * ADMIN: form to create a return/exchange manually (bypasses return window for special customers).
+     */
+    public function adminCreate(Request $request)
+    {
+        $prefillOrderNumber = trim((string) $request->query('order_number', ''));
+        if ($prefillOrderNumber === '' && $request->filled('order_id')) {
+            $prefillOrderNumber = (string) (Order::where('id', $request->query('order_id'))->value('order_number') ?? '');
+        }
+
+        $recentOrders = Order::where('status', '!=', 'cancel')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get(['id', 'order_number', 'first_name', 'last_name', 'phone', 'status', 'created_at']);
+
+        return view('backend.return.create', compact('prefillOrderNumber', 'recentOrders'));
+    }
+
+    /**
+     * ADMIN AJAX: lookup an order by order_number or id for manual return/exchange creation.
+     */
+    public function adminOrderLookup(Request $request)
+    {
+        $q = ltrim(trim((string) $request->query('q', '')), '#');
+        if ($q === '') {
+            return response()->json(['message' => 'Please enter an order number.'], 422);
+        }
+
+        $order = Order::with(['items.product'])
+            ->where('order_number', $q)
+            ->when(ctype_digit($q), fn ($query) => $query->orWhere('id', (int) $q))
+            ->first();
+
+        if (!$order) {
+            return response()->json(['message' => 'Order not found.'], 404);
+        }
+
+        $activeItemIds = ReturnOrder::where('order_id', $order->id)
+            ->where('status', '!=', 'rejected')
+            ->pluck('order_item_id')
+            ->all();
+
+        $isCod = strtolower((string) $order->payment_method) === 'cod'
+            || empty($order->razorpay_payment_id);
+
+        $items = $order->items->map(function (OrderItem $item) use ($activeItemIds) {
+            $productSizes = [];
+            if ($item->product && !empty($item->product->size)) {
+                $productSizes = array_values(array_filter(array_map('trim', explode(',', (string) $item->product->size))));
+            }
+
+            return [
+                'id' => $item->id,
+                'name' => $item->name,
+                'sku' => $item->sku,
+                'size' => $item->size,
+                'quantity' => (int) $item->quantity,
+                'price' => (float) $item->price,
+                'sizes' => $productSizes ?: ['S', 'M', 'L', 'XL', 'XXL'],
+                'has_active_return' => in_array($item->id, $activeItemIds, true),
+            ];
+        })->values();
+
+        return response()->json([
+            'order' => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'customer_name' => trim(($order->first_name ?? '') . ' ' . ($order->last_name ?? '')),
+                'phone' => $order->phone,
+                'email' => $order->email,
+                'status' => $order->status,
+                'payment_method' => $order->payment_method_label,
+                'is_cod' => $isCod,
+                'delivered_at' => optional($order->delivered_at)->format('d M Y'),
+                'within_return_window' => method_exists($order, 'isWithinReturnWindow') ? $order->isWithinReturnWindow() : false,
+            ],
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * ADMIN: store a manual return/exchange (bypasses return window for special customers).
+     */
+    public function adminStore(Request $request)
+    {
+        $validated = $request->validate([
+            'order_id'               => 'required|exists:orders,id',
+            'order_item_id'          => 'required|exists:order_items,id',
+            'type'                   => 'required|in:return,exchange',
+            'exchange_size'          => 'required_if:type,exchange|nullable|string|max:30',
+            'reason'                 => 'required|string|max:255',
+            'comment'                => 'nullable|string|max:1000',
+            'extra_charge'           => 'nullable|numeric|min:0|max:50000',
+            'extra_charge_reference' => 'nullable|string|max:120',
+            'refund_account_name'    => 'nullable|string|max:120',
+            'refund_bank_name'       => 'nullable|string|max:120',
+            'refund_account_number'  => 'nullable|string|max:40',
+            'refund_ifsc'            => 'nullable|string|max:20',
+            'refund_upi'             => 'nullable|string|max:80',
+        ]);
+
+        $order = Order::findOrFail($validated['order_id']);
+        $orderItem = OrderItem::where('id', $validated['order_item_id'])
+            ->where('order_id', $order->id)
+            ->first();
+
+        if (!$orderItem) {
+            return back()->withInput()->with('error', 'Selected item does not belong to this order.');
+        }
+
+        $existingForItem = ReturnOrder::where('order_id', $order->id)
+            ->where('order_item_id', $orderItem->id)
+            ->where('status', '!=', 'rejected')
+            ->first();
+
+        if ($existingForItem) {
+            return back()->withInput()->with('error', 'An active return/exchange request already exists for this item.');
+        }
+
+        $isCod = strtolower((string) $order->payment_method) === 'cod'
+            || empty($order->razorpay_payment_id);
+        $isCodReturn = $isCod && $validated['type'] === 'return';
+
+        $extraCharge = round((float) ($validated['extra_charge'] ?? 0), 2);
+        $extraRef = trim((string) ($validated['extra_charge_reference'] ?? ''));
+        $extraStatus = 'none';
+        $extraPaidAt = null;
+
+        if ($extraCharge > 0) {
+            if ($validated['type'] === 'return') {
+                // Deducted automatically when refund is processed
+                $extraStatus = 'deducted';
+            } else {
+                // Option B: Pre-collect via UPI / Razorpay link before shipping replacement
+                if ($extraRef !== '') {
+                    $extraStatus = 'paid';
+                    $extraPaidAt = now();
+                } else {
+                    $extraStatus = 'pending';
+                }
+            }
+        }
+
+        $return = DB::transaction(function () use ($order, $orderItem, $validated, $isCodReturn, $extraCharge, $extraStatus, $extraRef, $extraPaidAt) {
+            return ReturnOrder::create([
+                'order_id'               => $order->id,
+                'order_item_id'          => $orderItem->id,
+                'order_number'           => $order->order_number,
+                'user_id'                => $order->customer_id ?? $order->user_id ?? 0,
+                'reason'                 => $validated['reason'],
+                'type'                   => $validated['type'],
+                'exchange_size'          => $validated['type'] === 'exchange' ? $validated['exchange_size'] : null,
+                'comment'                => $validated['comment'] ?: 'Created by admin (special customer override)',
+                'status'                 => 'pending',
+                'extra_charge'           => $extraCharge,
+                'extra_charge_status'    => $extraStatus,
+                'extra_charge_reference' => $extraRef !== '' ? $extraRef : null,
+                'extra_charge_paid_at'   => $extraPaidAt,
+                'refund_account_name'    => $isCodReturn ? ($validated['refund_account_name'] ?? null) : null,
+                'refund_bank_name'       => $isCodReturn ? ($validated['refund_bank_name'] ?? null) : null,
+                'refund_account_number'  => $isCodReturn ? ($validated['refund_account_number'] ?? null) : null,
+                'refund_ifsc'            => $isCodReturn && !empty($validated['refund_ifsc']) ? strtoupper($validated['refund_ifsc']) : null,
+                'refund_upi'             => $isCodReturn ? ($validated['refund_upi'] ?? null) : null,
+            ]);
+        });
+
+        if ($request->boolean('notify_customer', true)) {
+            $return->notifyCustomer();
+        }
+
+        return redirect()
+            ->route('admin.returns')
+            ->with('success', ucfirst($return->type) . ' request #' . $return->id . ' created for order #' . $order->order_number . '. You can now approve it from the Returns list.');
+    }
+
+    /**
+     * ADMIN: mark an exchange extra fee as paid (Option B: UPI / Razorpay payment link).
+     */
+    public function markFeePaid(Request $request, $id)
+    {
+        $return = ReturnOrder::findOrFail($id);
+
+        if ((float) ($return->extra_charge ?? 0) <= 0) {
+            return back()->with('error', 'No extra fee is set on this request.');
+        }
+
+        $validated = $request->validate([
+            'extra_charge_reference' => 'required|string|max:120',
+        ]);
+
+        $return->update([
+            'extra_charge_status'    => 'paid',
+            'extra_charge_reference' => trim($validated['extra_charge_reference']),
+            'extra_charge_paid_at'   => now(),
+        ]);
+
+        return back()->with('success', 'Fee of ₹' . number_format((float) $return->extra_charge, 2) . ' marked as paid (Ref: ' . $return->extra_charge_reference . ').');
+    }
+
+    /**
      * ADMIN: approve a pending return/exchange and schedule reverse pickup via Shiprocket.
      */
     public function approve($id, $sku)
@@ -286,13 +485,15 @@ class ReturnController extends Controller
 
             $order = $return->order;
             $item = $return->orderItem;
-            $refundAmount = round(
+            $grossRefund = round(
                 (float) ($item->price ?? 0) * max(1, (int) ($item->quantity ?? 1)),
                 2
             );
+            $extraCharge = round((float) ($return->extra_charge ?? 0), 2);
+            $refundAmount = round(max(0, $grossRefund - $extraCharge), 2);
 
             if ($refundAmount <= 0) {
-                return back()->with('error', 'Could not calculate refund amount for this item.');
+                return back()->with('error', 'Calculated net refund amount is ₹0 or less (item ₹' . $grossRefund . ' − fee ₹' . $extraCharge . ').');
             }
 
             $isCod = strtolower((string) $order->payment_method) === 'cod'
@@ -412,6 +613,13 @@ class ReturnController extends Controller
 
         if ($return->replacement_order_id) {
             return back()->with('error', 'Replacement order already created.');
+        }
+
+        if ((float) ($return->extra_charge ?? 0) > 0 && $return->extra_charge_status !== 'paid') {
+            return back()->with(
+                'error',
+                'Collect the ₹' . number_format((float) $return->extra_charge, 2) . ' exchange fee (UPI / Razorpay link) and mark it Paid before creating the replacement order.'
+            );
         }
 
         try {

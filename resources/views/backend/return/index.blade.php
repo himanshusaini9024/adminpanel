@@ -15,8 +15,11 @@
 </div>
 @endif
 <div class="card">
-    <h5 class="card-header">
-        Return Requests
+    <h5 class="card-header d-flex justify-content-between align-items-center">
+        <span>Return Requests</span>
+        <a href="{{ route('admin.returns.create') }}" class="btn btn-sm btn-primary">
+            <i class="fas fa-plus"></i> Create Return / Exchange
+        </a>
     </h5>
 
     <div class="card-body">
@@ -48,10 +51,14 @@
                         $item = $return->orderItem;
                         $isCod = strtolower((string) ($order->payment_method ?? '')) === 'cod'
                             || empty($order->razorpay_payment_id);
-                        $refundAmount = round(
+                        $itemGross = round(
                             (float) ($item->price ?? 0) * max(1, (int) ($item->quantity ?? 1)),
                             2
                         );
+                        $extraCharge = round((float) ($return->extra_charge ?? 0), 2);
+                        $refundAmount = $return->type === 'return'
+                            ? round(max(0, $itemGross - $extraCharge), 2)
+                            : $itemGross;
                         $refundPaymentKey = $isCod
                             ? 'cod'
                             : ($order->razorpay_payment_id ?: 'cod');
@@ -71,7 +78,10 @@
                             <div class="text-muted small">
                                 SKU: {{ $item->sku ?? '-' }}
                                 · Qty {{ $item->quantity ?? 1 }}
-                                · ₹{{ number_format($refundAmount, 2) }}
+                                · ₹{{ number_format($itemGross, 2) }}
+                                @if($extraCharge > 0 && $return->type === 'return')
+                                    <br><span class="text-danger">Fee: -₹{{ number_format($extraCharge, 2) }} → Net Refund: ₹{{ number_format($refundAmount, 2) }}</span>
+                                @endif
                             </div>
                         </td>
 
@@ -101,6 +111,30 @@
                                 @endif
                             @else
                                 <span class="badge badge-info">Online</span>
+                            @endif
+
+                            @if($extraCharge > 0)
+                                <div class="small mt-1">
+                                    @if($return->type === 'return')
+                                        <span class="badge badge-dark">Fee ₹{{ number_format($extraCharge, 0) }} (Deducted)</span>
+                                    @elseif($return->extra_charge_status === 'paid')
+                                        <span class="badge badge-success">Fee ₹{{ number_format($extraCharge, 0) }} Paid</span>
+                                        @if($return->extra_charge_reference)
+                                            <div class="text-muted small">Ref: {{ $return->extra_charge_reference }}</div>
+                                        @endif
+                                    @else
+                                        <span class="badge badge-danger">Fee ₹{{ number_format($extraCharge, 0) }} Pending</span>
+                                        <form method="POST" action="{{ route('admin.returns.markFeePaid', $return->id) }}" class="mt-1">
+                                            @csrf
+                                            <div class="input-group input-group-sm" style="max-width:190px;">
+                                                <input type="text" name="extra_charge_reference" class="form-control form-control-sm" placeholder="UTR / Ref" required>
+                                                <div class="input-group-append">
+                                                    <button type="submit" class="btn btn-success btn-sm">Paid</button>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    @endif
+                                </div>
                             @endif
                         </td>
 
