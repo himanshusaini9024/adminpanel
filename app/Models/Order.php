@@ -53,6 +53,8 @@ class Order extends Model
         'rto_initiated_at'       => 'datetime',
         'rto_delivered_at'       => 'datetime',
         'paid_at'                => 'datetime',
+        'stock_deducted_at'      => 'datetime',
+        'stock_restored_at'      => 'datetime',
     ];
 
     public const STATUS_LABELS = [
@@ -131,6 +133,25 @@ class Order extends Model
     }
 
     protected $appends = ['can_update_address'];
+
+    protected static function booted()
+    {
+        // Cancelling gives stock back; un-cancelling takes it again (whatever screen/webhook changed it).
+        static::updated(function (Order $order) {
+            if (!$order->wasChanged('status')) {
+                return;
+            }
+
+            $inventory = app(\App\Services\InventoryService::class);
+            $from = $order->getOriginal('status');
+
+            if ($order->status === 'cancel' && $from !== 'cancel') {
+                $inventory->restoreForOrder($order);
+            } elseif ($from === 'cancel' && $order->status !== 'cancel' && $order->stock_restored_at) {
+                $inventory->deductForOrder($order, false, 'order_reinstated');
+            }
+        });
+    }
 
     public function getCanUpdateAddressAttribute(): bool
     {

@@ -44,6 +44,7 @@ Route::get('/merchant/feed.xml', [App\Http\Controllers\Api\MerchantFeedControlle
 Route::get('/merchant/feed.tsv', [App\Http\Controllers\Api\MerchantFeedController::class, 'tsv']);
 Route::get('/merchant/products.json', [App\Http\Controllers\Api\MerchantFeedController::class, 'json']);
 Route::get('/product/{pid}', [ProductController::class, 'show']);
+Route::post('/cart/stock', [ProductController::class, 'cartStock']);
 Route::post('/contact', [ContactController::class, 'store']);
 Route::get('/products', [ProductController::class, 'index']);
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -121,6 +122,11 @@ class CategoryController extends Controller
         }
 
         $result = $products->get();
+
+        $inventory = app(InventoryService::class);
+        $stockMaps = $inventory->stockMapsFor($result);
+
+        // ✅ FORMAT RESPONSE
         $formatted = [];
 
         foreach ($result as $item) {
@@ -146,6 +152,9 @@ class CategoryController extends Controller
                 $sellAtMrp
             );
 
+            $stockMap = $stockMaps[$item->id] ?? [];
+            $available = $inventory->totalAvailable($stockMap);
+
             $formatted[] = [
                 'id' => $item->id,
                 'name' => $item->name,
@@ -166,6 +175,9 @@ class CategoryController extends Controller
                 'color' => $item->color,
                 'sort_order' => $item->sort_order,
                 'image' => array_values($images),
+                'quantityAvailable' => $available,
+                'inStock' => $available > 0,
+                'sizeStock' => $inventory->sizeStockPayload($stockMap),
             ];
         }
 
