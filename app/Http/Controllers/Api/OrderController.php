@@ -200,6 +200,7 @@ class OrderController extends Controller
                 'payment_method' => $order->payment_method,
                 'payment_status' => $order->payment_status,
                 'sub_total' => $order->sub_total,
+                'coupon' => (float) ($order->coupon ?? 0),
                 'cod_charge' => (float) ($order->cod_charge ?? 0),
                 'total_amount' => $order->total_amount,
                 'first_name' => $order->first_name,
