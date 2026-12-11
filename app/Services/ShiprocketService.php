@@ -166,8 +166,9 @@ class ShiprocketService
                 ? "COD"
                 : "Prepaid",
 
-            // Collectible amount for COD (includes products − discount + COD fee).
-            "sub_total" => (float) $order->total_amount,
+            // Shiprocket computes final total as: sub_total + shipping_charges - total_discount.
+            // Pass pre-discount merchandise subtotal so coupon and COD charge are not applied twice.
+            "sub_total" => (float) ($order->sub_total ?? $order->total_amount),
             "shipping_charges" => (float) ($order->cod_charge ?? 0),
             "total_discount" => (float) ($order->coupon ?? 0),
 
