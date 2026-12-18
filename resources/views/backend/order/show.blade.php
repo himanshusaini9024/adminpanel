@@ -195,6 +195,14 @@
                           @if($order->paid_at) ({{ $order->paid_at->format('d M Y, g:i a') }}) @endif
                         </td>
                     </tr>
+                    <tr>
+                        <td>Razorpay Order ID</td>
+                        <td> : @if($order->razorpay_order_id)<code>{{ $order->razorpay_order_id }}</code>@else — @endif</td>
+                    </tr>
+                    <tr>
+                        <td>Razorpay Payment ID</td>
+                        <td> : @if($order->razorpay_payment_id)<code>{{ $order->razorpay_payment_id }}</code>@else — @endif</td>
+                    </tr>
                     @if($order->payment_reference)
                     <tr>
                         <td>UTR / Reference</td>

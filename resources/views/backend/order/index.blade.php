@@ -130,6 +130,16 @@
                       @else
                         <span class="badge badge-warning">{{ ucfirst($order->payment_status ?: 'unpaid') }}</span>
                       @endif
+                      @if($order->razorpay_order_id || $order->razorpay_payment_id)
+                        <div class="small text-muted mt-1" style="max-width:220px;word-break:break-all;">
+                          @if($order->razorpay_order_id)
+                            <div>Order: {{ $order->razorpay_order_id }}</div>
+                          @endif
+                          @if($order->razorpay_payment_id)
+                            <div>Pay: {{ $order->razorpay_payment_id }}</div>
+                          @endif
+                        </div>
+                      @endif
                     </td>
                     <td>₹{{number_format($order->total_amount,2)}}</td>
                     <td>

@@ -222,13 +222,26 @@ class MetaConversionsService
             'external_id' => self::hash($order->customer_id ? (string) $order->customer_id : null),
             'client_ip_address' => $context['ip'] ?? null,
             'client_user_agent' => $context['user_agent'] ?? null,
-            'fbp' => $context['fbp'] ?? null,
-            'fbc' => $context['fbc'] ?? null,
+            'fbp' => $this->clickCookie($context['fbp'] ?? null),
+            'fbc' => $this->clickCookie($context['fbc'] ?? null),
         ], fn ($v) => $v !== null && $v !== '');
     }
 
     private static function hash(?string $value): ?string
     {
         return $value === null || $value === '' ? null : hash('sha256', $value);
+    }
+
+    /**
+     * Pass _fbp / _fbc through unchanged. Do not lowercase, urldecode, or trim
+     * the fbclid — Meta treats any of those as a modified click id.
+     */
+    private function clickCookie(mixed $value): ?string
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        return $value;
     }
 }

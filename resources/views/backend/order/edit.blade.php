@@ -4,8 +4,32 @@
 
 @section('main-content')
 <div class="card">
-  <h5 class="card-header">Order Edit</h5>
+  <h5 class="card-header">Order Edit — #{{ $order->order_number }}</h5>
   <div class="card-body">
+    <div class="mb-4 p-3" style="background:#f8f9fa;border:1px solid #e3e6ea;border-radius:6px;">
+      <div class="row">
+        <div class="col-md-6 mb-2">
+          <div class="small text-muted">Razorpay Order ID</div>
+          <div style="word-break:break-all;">
+            @if($order->razorpay_order_id)
+              <code>{{ $order->razorpay_order_id }}</code>
+            @else
+              —
+            @endif
+          </div>
+        </div>
+        <div class="col-md-6 mb-2">
+          <div class="small text-muted">Razorpay Payment ID</div>
+          <div style="word-break:break-all;">
+            @if($order->razorpay_payment_id)
+              <code>{{ $order->razorpay_payment_id }}</code>
+            @else
+              —
+            @endif
+          </div>
+        </div>
+      </div>
+    </div>
     <form action="{{route('order.update',$order->id)}}" method="POST">
       @csrf
       @method('PATCH')
