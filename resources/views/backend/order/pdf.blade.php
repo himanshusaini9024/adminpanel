@@ -117,6 +117,12 @@
         <p class="line"><span class="strong">Invoice No:</span> {{ $invoiceNo }}</p>
         <p class="line"><span class="strong">Invoice Date:</span> {{ optional($order->created_at)->format('d/m/Y') }}</p>
         <p class="line"><span class="strong">Order No:</span> {{ $order->order_number }}</p>
+        @if($order->isExchangeReplacement())
+          <p class="line"><span class="strong">Order Type:</span> EXCHANGE REPLACEMENT</p>
+          @if($order->parentOrder)
+            <p class="line"><span class="strong">Original Order:</span> {{ $order->parentOrder->order_number }}</p>
+          @endif
+        @endif
         <p class="line"><span class="strong">Order Date:</span> {{ optional($order->created_at)->format('d/m/Y') }}</p>
         <p class="line"><span class="strong">Channel:</span> {{ $order->order_source ? strtoupper($order->order_source) : 'WEBSITE' }}</p>
         @if($order->courier_name)

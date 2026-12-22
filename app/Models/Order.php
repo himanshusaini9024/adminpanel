@@ -126,6 +126,12 @@ class Order extends Model
         return self::SOURCE_LABELS[$this->order_source ?? 'website'] ?? ucfirst((string) $this->order_source);
     }
 
+    /** Replacement order created from an exchange request. */
+    public function isExchangeReplacement(): bool
+    {
+        return ($this->order_type ?? 'normal') === 'exchange';
+    }
+
     /** Bank-transfer order still waiting for the money to arrive. */
     public function isAwaitingBankPayment(): bool
     {

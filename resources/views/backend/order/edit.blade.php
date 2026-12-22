@@ -4,8 +4,25 @@
 
 @section('main-content')
 <div class="card">
-  <h5 class="card-header">Order Edit — #{{ $order->order_number }}</h5>
+  <h5 class="card-header">
+    Order Edit — #{{ $order->order_number }}
+    @if($order->isExchangeReplacement())
+      <span class="badge badge-warning">Exchange order</span>
+    @endif
+  </h5>
   <div class="card-body">
+    @if($order->isExchangeReplacement())
+      <div class="alert alert-warning">
+        <strong>Exchange order.</strong>
+        Replacement for
+        @if($order->parentOrder)
+          original order
+          <a href="{{ route('order.show', $order->parentOrder->id) }}">#{{ $order->parentOrder->order_number }}</a>.
+        @else
+          an exchange request.
+        @endif
+      </div>
+    @endif
     <div class="mb-4 p-3" style="background:#f8f9fa;border:1px solid #e3e6ea;border-radius:6px;">
       <div class="row">
         <div class="col-md-6 mb-2">

@@ -48,6 +48,13 @@
             </select>
           </div>
           <div class="form-group col-md-2 mb-2">
+            <label class="small mb-1">Type</label>
+            <select name="order_type" class="form-control form-control-sm">
+              <option value="">All orders</option>
+              <option value="exchange" {{ ($filters['order_type'] ?? '') === 'exchange' ? 'selected' : '' }}>Exchange orders</option>
+            </select>
+          </div>
+          <div class="form-group col-md-2 mb-2">
             <label class="small mb-1">Source</label>
             <select name="order_source" class="form-control form-control-sm">
               <option value="">All sources</option>
@@ -104,10 +111,16 @@
           </thead>
           <tbody>
             @foreach($orders as $order)
-                <tr>
+                <tr @if($order->isExchangeReplacement()) style="background:#fff4d6;" @endif>
                     <td>{{$order->id}}</td>
                     <td>
                         <strong>{{$order->order_number}}</strong>
+                        @if($order->isExchangeReplacement())
+                          <br><span class="badge badge-warning">Exchange order</span>
+                          @if($order->parentOrder)
+                            <br><small class="text-muted">From #{{ $order->parentOrder->order_number }}</small>
+                          @endif
+                        @endif
                         @if(($order->order_source ?? 'website') !== 'website')
                           <br><span class="badge badge-info">{{ $order->source_label }}</span>
                         @endif

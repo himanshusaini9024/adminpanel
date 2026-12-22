@@ -24,7 +24,7 @@ class OrderController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Order::query();
+        $query = Order::query()->with('parentOrder:id,order_number');
 
         $q = trim((string) $request->input('q', ''));
         if ($q !== '') {
@@ -52,6 +52,10 @@ class OrderController extends Controller
 
         if ($request->filled('order_source') && array_key_exists($request->order_source, Order::SOURCE_LABELS)) {
             $query->where('order_source', $request->order_source);
+        }
+
+        if ($request->input('order_type') === 'exchange') {
+            $query->where('order_type', 'exchange');
         }
 
         if ($request->filled('date_from')) {
@@ -92,6 +96,7 @@ class OrderController extends Controller
                 'payment_method' => $request->input('payment_method', ''),
                 'payment_status' => $request->input('payment_status', ''),
                 'order_source' => $request->input('order_source', ''),
+                'order_type' => $request->input('order_type', ''),
                 'date_from' => $request->input('date_from', ''),
                 'date_to' => $request->input('date_to', ''),
                 'sort' => $sort,
@@ -229,7 +234,7 @@ class OrderController extends Controller
      */
     public function show($id)
     {
-        $order = Order::with(['items', 'cart_info.product', 'user', 'shipping'])->findOrFail($id);
+        $order = Order::with(['items', 'cart_info.product', 'user', 'shipping', 'parentOrder:id,order_number'])->findOrFail($id);
 
         return view('backend.order.show')->with('order', $order);
     }
@@ -242,7 +247,7 @@ class OrderController extends Controller
      */
     public function edit($id)
     {
-        $order = Order::find($id);
+        $order = Order::with('parentOrder:id,order_number')->findOrFail($id);
         return view('backend.order.edit')->with('order', $order);
     }
 
@@ -361,7 +366,7 @@ class OrderController extends Controller
     // Invoice PDF
     public function pdf(Request $request)
     {
-        $order = Order::with('items')->findOrFail($request->id);
+        $order = Order::with(['items', 'parentOrder:id,order_number'])->findOrFail($request->id);
         $company = config('invoice');
         $file_name = 'invoice-' . $order->order_number . '.pdf';
 

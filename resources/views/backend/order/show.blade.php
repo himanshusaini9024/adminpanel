@@ -14,6 +14,18 @@
   </h5>
   <div class="card-body">
     @include('backend.layouts.notification')
+    @if($order->isExchangeReplacement())
+      <div class="alert alert-warning">
+        <strong>Exchange order.</strong>
+        This is a replacement shipment
+        @if($order->parentOrder)
+          for original order
+          <a href="{{ route('order.show', $order->parentOrder->id) }}">#{{ $order->parentOrder->order_number }}</a>.
+        @else
+          created from an exchange request.
+        @endif
+      </div>
+    @endif
     @if($errors->any())
       <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
@@ -180,6 +192,19 @@
                     <tr>
                         <td>Total Amount</td>
                         <td> : ₹ {{number_format($order->total_amount,2)}}</td>
+                    </tr>
+                    <tr>
+                        <td>Order Type</td>
+                        <td> :
+                          @if($order->isExchangeReplacement())
+                            <span class="badge badge-warning">Exchange order</span>
+                            @if($order->parentOrder)
+                              (original #{{ $order->parentOrder->order_number }})
+                            @endif
+                          @else
+                            Normal
+                          @endif
+                        </td>
                     </tr>
                     <tr>
                         <td>Order Source</td>
